@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Protocolo de Comunicación – Cliente</title>
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box}
+    body{font-family:Arial, sans-serif;background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);min-height:100vh;color:#333}
+    .container{max-width:1200px;margin:0 auto;padding:20px}
+    .header{background:rgba(255,255,255,.95);border-radius:20px;padding:30px;margin-bottom:30px;box-shadow:0 20px 40px rgba(0,0,0,.1);text-align:center}
+    .header h1{font-size:2.4rem;color:#2d3748;margin-bottom:6px}
+    .header p{color:#718096}
+
+    .grid{display:grid;gap:30px;grid-template-columns:1fr 1fr}
+    .panel{background:rgba(255,255,255,.95);border-radius:20px;padding:24px;box-shadow:0 20px 40px rgba(0,0,0,.1)}
+    .panel h2{font-size:1.25rem;color:#2d3748;margin-bottom:18px;display:flex;align-items:center;gap:8px}
+
+    .form-group{margin-bottom:14px}
+    .form-row{display:grid;gap:12px;grid-template-columns:1fr 1fr}
+    label{display:block;font-weight:600;color:#4a5568;margin-bottom:6px}
+    .input,.textarea,.select{width:100%;padding:10px 12px;border:2px solid #e2e8f0;border-radius:10px;background:#fff;transition:.2s}
+    .textarea{min-height:100px;resize:vertical}
+    .input:focus,.textarea:focus,.select:focus{outline:none;border-color:#667eea;box-shadow:0 0 0 3px rgba(102,126,234,.1)}
+
+    .btn{padding:10px 16px;border:none;border-radius:10px;font-weight:600;cursor:pointer;transition:.2s;width:100%;margin-bottom:8px}
+    .btn:disabled{opacity:.5;cursor:not-allowed}
+    .btn-primary{background:linear-gradient(135deg,#667eea,#764ba2);color:#fff}
+    .btn-danger{background:linear-gradient(135deg,#f56565,#e53e3e);color:#fff}
+    .btn-success{background:linear-gradient(135deg,#48bb78,#38a169);color:#fff}
+
+    .status{display:flex;align-items:center;gap:10px;padding:12px;border-radius:12px;background:rgba(255,255,255,.8);font-weight:600}
+    .dot{width:12px;height:12px;border-radius:50%}
+    .on{background:#48bb78;box-shadow:0 0 10px rgba(72,187,120,.5)}
+    .off{background:#f56565;box-shadow:0 0 10px rgba(245,101,101,.5)}
+    .muted{color:#6b7280;font-size:12px}
+
+    .list{border:1px solid #e5e7eb;border-radius:12px;background:#f9fafb;padding:10px;height:240px;overflow:auto}
+    .mono{white-space:pre-wrap;font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;font-size:13px}
+
+    .file-row{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px dashed #e5e7eb}
+    .badge{display:inline-block;padding:2px 8px;border-radius:999px;background:#e2e8f0;color:#1f2937;font-size:12px;font-weight:700}
+
+    /* ==== Historial de transmisiones (igual que server) ==== */
+    .tx-meta{color:#6b7280;font-size:12px}
+    .tx-item{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:12px;margin-bottom:10px}
+    .tx-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+    .tx-type{display:inline-block;font-size:11px;font-weight:800;padding:2px 8px;border-radius:999px;background:#e2e8f0;color:#1f2937}
+    .tx-type.file{background:#fde68a;color:#92400e}
+    .tx-preview{font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;font-size:13px;white-space:pre-wrap;background:#f9fafb;border:1px dashed #e5e7eb;border-radius:8px;padding:8px;margin-top:6px}
+    details.tx-details{margin-top:8px}
+    details.tx-details > summary{cursor:pointer;user-select:none}
+    .capas{border:1px dashed #e5e7eb;border-radius:8px;padding:8px;margin-top:8px;background:#fdfdfd}
+    .capa{padding:6px 4px;border-bottom:1px dashed #e5e7eb}
+    .capa:last-child{border-bottom:none}
+    .capa-title{font-weight:700;margin-bottom:4px;color:#374151}
+    .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px}
+    .kv .k{font-weight:700;color:#6b7280}
+
+    .tx-toolbar{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+    .btn-small{width:auto;padding:6px 10px;border-radius:8px;font-size:12px}
+    .btn-plain{background:#eef2ff;color:#1f2937}
+    .btn-plain.on{background:#c7d2fe}
+
+    /* ==== Modelo de capas (panel animado aparte) ==== */
+    .capas-live{grid-column:1/-1}
+    .capa-card{background:linear-gradient(135deg,#f7fafc 0%,#edf2f7 100%);border-radius:15px;padding:16px;border-left:5px solid #e2e8f0;margin-bottom:12px;opacity:0;transform:translateY(-8px);transition:opacity .45s ease, transform .45s ease, border-left-color .25s ease}
+    .capa-card.show{opacity:1;transform:translateY(0)}
+    .capa-card.processing{border-left-color:#f6ad55;background:linear-gradient(135deg,#fffaf0 0%,#fef5e7 100%);animation:pulse 1s infinite}
+    .capa-card.completed{border-left-color:#48bb78;background:linear-gradient(135deg,#f0fff4 0%,#c6f6d5 100%)}
+    @keyframes pulse{0%,100%{opacity:1}50%{opacity:.85}}
+    .capa-title{font-weight:700;color:#2d3748;margin-bottom:6px}
+    .capa-body{font-size:.9rem;color:#4a5568}
+    .capa-body pre{white-space:pre-wrap;margin-top:6px;background:rgba(255,255,255,.7);border-radius:8px;padding:8px;font-size:.85rem}
+
+    .overlay{position:fixed;inset:0;background:rgba(0,0,0,.75);display:none;align-items:center;justify-content:center;z-index:1000}
+    .overlay.active{display:flex}
+    .card{background:#fff;border-radius:16px;padding:26px;min-width:280px;box-shadow:0 20px 40px rgba(0,0,0,.35);text-align:center}
+
+    @media (max-width:1100px){.grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <h1>🌐 Protocolo de Comunicación – Cliente</h1>
+      <p>Conecta con el servidor TCP, envía texto/archivos, mira el modelo de capas, logs y el historial.</p>
+    </header>
+
+    <div class="grid">
+      <!-- Conexión -->
+      <section class="panel">
+        <h2>🔌 Conexión</h2>
+        <div class="form-group">
+          <label for="ip">IP del servidor</label>
+          <input id="ip" class="input" value="127.0.0.1"/>
+        </div>
+        <div class="form-group">
+          <label for="puerto">Puerto</label>
+          <input id="puerto" type="number" class="input" value="55000"/>
+        </div>
+        <button id="btn-conectar" class="btn btn-success">🔗 Conectar</button>
+        <button id="btn-desconectar" class="btn btn-danger" disabled>🔌 Desconectar</button>
+        <div id="conn-status" class="status" style="margin-top:10px;">
+          <span class="dot off"></span><span>Desconectado</span>
+        </div>
+      </section>
+
+      <!-- Panel de control (transmisión) -->
+      <section class="panel">
+        <h2>⚙️ Panel de Control</h2>
+        <div class="form-group">
+          <label for="tipo">Tipo</label>
+          <select id="tipo" class="select">
+            <option value="texto">Texto</option>
+            <option value="archivo">Archivo</option>
+          </select>
+        </div>
+        <div id="grp-archivo" class="form-group" style="display:none;">
+          <label for="archivo">Archivo (se envía como latin1)</label>
+          <input id="archivo" type="file" class="input"/>
+          <small class="muted">1 byte → 1 carácter (latin1).</small>
+        </div>
+        <div id="grp-texto" class="form-group">
+          <label for="contenido">Contenido</label>
+          <textarea id="contenido" class="textarea" placeholder="Mensaje a enviar..."></textarea>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="origen">IP Origen</label>
+            <input id="origen" class="input" value="192.168.0.20"/>
+          </div>
+          <div class="form-group">
+            <label for="destino">IP Destino</label>
+            <input id="destino" class="input" value="192.168.0.10"/>
+          </div>
+        </div>
+        <button id="btn-transmitir" class="btn btn-primary" disabled>🚀 Iniciar Transmisión</button>
+      </section>
+
+      <!-- Modelo de capas (animado) -->
+      <section class="panel capas-live">
+        <h2>📡 Modelo de Capas</h2>
+        <div id="capas-live"></div>
+      </section>
+
+      <!-- Logs (estilo server) -->
+      <section class="panel">
+        <h2>📝 Logs</h2>
+        <div id="logs" class="list mono" style="height:280px">(vacío)</div>
+      </section>
+
+      <!-- Archivos recibidos -->
+      <section class="panel">
+        <h2>📥 Archivos recibidos</h2>
+        <div id="files" class="list">
+          <div class="muted">Aún no hay archivos…</div>
+        </div>
+      </section>
+
+      <!-- Historial de Transmisiones (igual server) -->
+      <section class="panel" style="grid-column:1/-1;">
+        <h2>📦 Historial de Transmisiones</h2>
+        <div class="tx-toolbar">
+          <div class="muted" id="tx-count">0 transmisión(es)</div>
+          <button id="tx-pause" class="btn btn-small btn-plain">📌 Pausar</button>
+        </div>
+        <div id="tx" class="list" style="height:320px;">
+          <div class="muted">Sin transmisiones todavía…</div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <div id="overlay" class="overlay">
+    <div class="card">Procesando…</div>
+  </div>
+
+  <script>
+    // ======= Utils =======
+    const $ = id => document.getElementById(id);
+    const overlay = v => $('overlay').classList.toggle('active', !!v);
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+    function arrayBufferToLatin1String(buffer){
+      const bytes = new Uint8Array(buffer);
+      let s = '';
+      for (let i=0;i<bytes.length;i++) s += String.fromCharCode(bytes[i]);
+      return s;
+    }
+    function leerArchivoComoLatin1(file){
+      return new Promise((resolve,reject)=>{
+        const reader = new FileReader();
+        reader.onload = () => {
+          try{
+            resolve({nombre: file.name, latin1: arrayBufferToLatin1String(reader.result)});
+          }catch(e){ reject(e); }
+        };
+        reader.onerror = reject;
+        reader.readAsArrayBuffer(file);
+      });
+    }
+
+    // ======= Estado =======
+    let conectado = false;
+    let poll;
+    let txPaused = false;
+    let txUserScroll = false;
+    const renderedTxIds = new Set();
+    let animToken = 0; 
+
+    document.addEventListener('DOMContentLoaded', () => {
+      $('tipo').addEventListener('change', onTipoChange);
+      $('btn-conectar').addEventListener('click', conectar);
+      $('btn-desconectar').addEventListener('click', desconectar);
+      $('btn-transmitir').addEventListener('click', iniciarTransmision);
+
+      $('tx-pause').addEventListener('click', () => {
+        txPaused = !txPaused;
+        $('tx-pause').classList.toggle('on', txPaused);
+        $('tx-pause').textContent = txPaused ? '▶️ Reanudar' : '📌 Pausar';
+      });
+      $('tx').addEventListener('scroll', () => {
+        const box = $('tx');
+        const atBottom = Math.abs(box.scrollHeight - box.scrollTop - box.clientHeight) < 4;
+        txUserScroll = !atBottom;
+      });
+
+      refreshAll();
+      poll = setInterval(refreshAll, 1200);
+    });
+
+    function onTipoChange(){
+      const t = $('tipo').value;
+      $('grp-texto').style.display = (t === 'texto') ? 'block' : 'none';
+      $('grp-archivo').style.display = (t === 'archivo') ? 'block' : 'none';
+    }
+
+    // ======= Conexión =======
+    async function conectar(){
+      const ip = $('ip').value.trim();
+      const puerto = parseInt($('puerto').value, 10) || 55000;
+      overlay(true);
+      try{
+        const r = await fetch('/api/conectar', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ip_servidor: ip, puerto})});
+        const j = await r.json();
+        if(!r.ok) throw new Error(j.mensaje || 'No se pudo conectar');
+        await refreshEstado();
+      }catch(e){ alert('Error: '+e.message); }
+      finally{ overlay(false); }
+    }
+
+    async function desconectar(){
+      try{
+        const r = await fetch('/api/desconectar', {method:'POST'});
+        await r.json();
+        await refreshEstado();
+      }catch(e){ alert('Error: '+e.message); }
+    }
+
+    async function refreshEstado(){
+      try{
+        const r = await fetch('/api/estado');
+        const s = await r.json();
+        conectado = !!s.conectado;
+        $('btn-conectar').disabled = conectado;
+        $('btn-desconectar').disabled = !conectado;
+        $('btn-transmitir').disabled = !conectado;
+
+        const dot = $('conn-status').querySelector('.dot');
+        const label = $('conn-status').querySelector('span:last-child');
+        if(conectado){
+          dot.classList.remove('off'); dot.classList.add('on');
+          label.textContent = `Conectado a ${s.ip_servidor}:${s.puerto}`;
+        }else{
+          dot.classList.remove('on'); dot.classList.add('off');
+          label.textContent = 'Desconectado';
+        }
+      }catch(_){}
+    }
+
+    // ======= Transmisión =======
+    async function iniciarTransmision(){
+      if(!conectado) return alert('Conéctate primero');
+      const btn = $('btn-transmitir');
+      btn.disabled = true; overlay(true);
+
+      const clearForm = () => { $('contenido').value=''; $('archivo').value=''; };
+
+      try{
+        const tipo = $('tipo').value;
+        const origen = $('origen').value.trim();
+        const destino = $('destino').value.trim();
+        const servidor_ip = $('ip').value.trim();
+
+        const payload = {tipo, origen, destino, servidor_ip};
+
+        if(tipo === 'texto'){
+          const contenido = $('contenido').value;
+          if(!contenido.trim()) { alert('Escribe un mensaje'); return; }
+          payload.contenido = contenido;
+        }else{
+          const file = $('archivo').files?.[0];
+          if(!file){ alert('Selecciona un archivo'); return; }
+          const {nombre, latin1} = await leerArchivoComoLatin1(file);
+          payload.contenido = latin1;
+          payload.nombre_archivo = nombre;
+        }
+
+        const r = await fetch('/api/transmision', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)});
+        if(!r.ok) throw new Error('No se pudo iniciar la transmisión');
+
+      
+        clearForm();
+
+        // Espera y anima el modelo de capas con la última transmisión
+        const lastTx = await waitLastTxWithCapas();
+        if(lastTx) playCapas(lastTx); // animación independiente del historial
+
+      }catch(e){
+        alert('Error: '+e.message);
+      }finally{
+        overlay(false);
+        btn.disabled = false;
+        if ($('tipo').value === 'texto') $('contenido').focus(); else $('archivo').focus();
+      }
+    }
+
+    // Espera a que el backend tenga al menos 4 capas en la última transmisión
+    async function waitLastTxWithCapas(timeoutMs=4000){
+      const start = Date.now();
+      while (Date.now() - start < timeoutMs){
+        const r = await fetch('/api/transmisiones');
+        const list = await r.json();
+        if (Array.isArray(list) && list.length){
+          const last = list[list.length-1];
+          if (last.capas && last.capas.length >= 4) return last;
+        }
+        await sleep(200);
+      }
+      return null;
+    }
+
+    // ======= Modelo de Capas (animación paso a paso, incluyendo ENLACE) =======
+    async function playCapas(tx){
+      const myToken = ++animToken;
+      const host = $('capas-live');
+      host.innerHTML = '';
+
+      const cards = (tx.capas || []).slice(0,4).map(c => {
+        const card = document.createElement('div');
+        card.className = 'capa-card';
+        card.innerHTML = `
+          <div class="capa-title">${c.nombre || 'Capa'}</div>
+          <div class="capa-body"><span class="muted">Esperando…</span></div>
+        `;
+        host.appendChild(card);
+        setTimeout(()=>card.classList.add('show'), 10);
+        return card;
+      });
+
+      const names = ['Capa de Aplicación','Capa de Transporte','Capa de Red','Capa de Enlace'];
+      while (cards.length < 4){
+        const i = cards.length;
+        const card = document.createElement('div');
+        card.className = 'capa-card show';
+        card.innerHTML = `
+          <div class="capa-title">${names[i]}</div>
+          <div class="capa-body"><span class="muted">Esperando…</span></div>
+        `;
+        host.appendChild(card);
+        cards.push(card);
+      }
+
+      for (let i=0; i<4; i++){
+        if (myToken !== animToken) return;
+        const card = cards[i];
+        const c = (tx.capas || [])[i] || {datos:{}};
+        card.classList.add('processing');
+        card.querySelector('.capa-body').innerHTML =
+          `<div class="muted">Procesando…</div><pre>${JSON.stringify(c.datos || {}, null, 2)}</pre>`;
+        await sleep(900);
+        if (myToken !== animToken) return;
+        card.classList.remove('processing');
+        card.classList.add('completed');
+        await sleep(350);
+        if (myToken !== animToken) return;
+      }
+    }
+
+    // ======= Logs (idéntico al server: usa /api/logs) =======
+    async function refreshLogs(){
+      try{
+        // Igual que en server_index.html: usamos /api/logs
+        const r = await fetch('/api/logs');
+        const logs = await r.json();
+        if(!Array.isArray(logs) || logs.length === 0){
+          $('logs').textContent = '(vacío)';
+          return;
+        }
+        $('logs').innerHTML = logs.map(l => {
+          const ts = l.ts || '';                           
+          const lvl = String((l.lvl || 'LOG')).toUpperCase().padEnd(5,' ');
+          const from = l.from ? ` [${l.from}]` : '';
+          const tipo = l.tipo ? ` (tipo: ${l.tipo})` : '';
+          const name = l.nombre ? ` ${l.nombre}` : '';
+          const size = (l.size_latin1 != null) ? ` [${l.size_latin1} latin1]` : '';
+          const msg = l.msg ? ` ${l.msg}` : '';
+          const contenido = l.contenido ? `\n   → ${l.contenido}` : '';
+          return `${ts} ${lvl}${from}${tipo}${name}${size}${msg}${contenido}`;
+        }).join('\n');
+        const box = $('logs');
+        box.scrollTop = box.scrollHeight;
+      }catch(e){
+       
+        try{
+          const r2 = await fetch('/api/inbox');
+          const items = await r2.json();
+          if(!Array.isArray(items) || items.length===0){
+            $('logs').textContent = '(vacío)';
+            return;
+          }
+          $('logs').innerHTML = items.map(l => {
+            const ts = l.ts ? new Date(l.ts*1000).toLocaleTimeString() : '';
+            let lvl = (l.tipo === 'texto' || l.tipo === 'archivo') ? 'MSG' : (l.tipo || 'LOG');
+            lvl = lvl.toUpperCase().padEnd(5,' ');
+            const from = l.from ? ` [${l.from}]` : '';
+            const tipo = l.tipo ? ` (tipo: ${l.tipo})` : '';
+            const name = l.nombre ? ` ${l.nombre}` : '';
+            const size = (l.size != null) ? ` [${l.size} latin1]` : '';
+            const contenido = (l.tipo === 'texto' && l.contenido) ? `\n   → ${l.contenido}` : '';
+            const msg = '';
+            return `${ts} ${lvl}${from}${tipo}${name}${size}${msg}${contenido}`;
+          }).join('\n');
+          const box = $('logs');
+          box.scrollTop = box.scrollHeight;
+        }catch(_){
+          $('logs').textContent = '(no disponible)';
+        }
+      }
+    }
+
+    // ======= Archivos recibidos (igual server) =======
+    async function refreshFiles(){
+      try{
+        const r = await fetch('/api/inbox');
+        const ib = await r.json();
+        const files = (ib || []).filter(x => x.tipo === 'archivo');
+        if(files.length === 0){
+          $('files').innerHTML = `<div class="muted">Aún no hay archivos…</div>`;
+          return;
+        }
+        $('files').innerHTML = files.map(f => `
+          <div class="file-row">
+            <div>
+              <div><strong>${f.nombre || 'archivo'}</strong> <span class="badge">${(f.size||0)} bytes</span></div>
+              <div class="muted">De: ${f.from || 'SERVER/cliente'}</div>
+            </div>
+            <a class="btn btn-primary" href="/api/file/${f.fid}">⬇️ Descargar</a>
+            <div class="muted">${f.ts ? new Date(f.ts*1000).toLocaleTimeString() : ''}</div>
+          </div>
+        `).join('');
+      }catch(e){
+        $('files').innerHTML = `<div class="muted">(no disponible)</div>`;
+      }
+    }
+
+    // ======= Historial (igual server, render no destructivo) =======
+    function capaNode(c){
+      const wrap = document.createElement('div');
+      wrap.className = 'capa';
+      const title = document.createElement('div');
+      title.className = 'capa-title';
+      title.textContent = c.nombre || 'Capa';
+      wrap.appendChild(title);
+
+      const kv = document.createElement('div');
+      kv.className = 'kv';
+      const entries = Object.entries(c.datos || {});
+      for (const [k,v] of entries){
+        const kEl = document.createElement('span');
+        kEl.className = 'k';
+        kEl.textContent = k + ':';
+        const vEl = document.createElement('span');
+        vEl.textContent = String(v);
+        kv.appendChild(kEl);
+        kv.appendChild(vEl);
+      }
+      wrap.appendChild(kv);
+      return wrap;
+    }
+    function makeTxItem(t){
+      const root = document.createElement('div');
+      root.className = 'tx-item';
+      root.dataset.id = String(t.id);
+
+      const header = document.createElement('div');
+      header.className = 'tx-header';
+
+      const left = document.createElement('div');
+      const badge = document.createElement('span');
+      badge.className = 'tx-type' + (t.tipo === 'archivo' ? ' file' : '');
+      badge.textContent = t.tipo === 'archivo' ? 'Archivo' : 'Texto';
+      const who = document.createElement('strong');
+      who.style.marginLeft = '6px';
+      who.textContent = `${t.origen} → ${t.destino}`;
+      left.appendChild(badge); left.appendChild(who);
+
+      const meta = document.createElement('div');
+      meta.className = 'tx-meta';
+      meta.textContent = t.timestamp ? new Date(t.timestamp*1000).toLocaleTimeString() : '-';
+
+      header.appendChild(left); header.appendChild(meta);
+      root.appendChild(header);
+
+      const prev = document.createElement('div');
+      prev.className = 'tx-preview';
+      prev.textContent = t.contenido || '';
+      root.appendChild(prev);
+
+      const det = document.createElement('details');
+      det.className = 'tx-details';
+      det.id = `txd-${t.id}`;
+      const sum = document.createElement('summary');
+      sum.textContent = 'Ver capas';
+      det.appendChild(sum);
+
+      const capasBox = document.createElement('div');
+      capasBox.className = 'capas';
+      (t.capas || []).forEach(c => capasBox.appendChild(capaNode(c)));
+      det.appendChild(capasBox);
+      root.appendChild(det);
+
+      return root;
+    }
+
+    async function refreshTransmisiones(){
+      try{
+        if (txPaused) return;
+        const r = await fetch('/api/transmisiones');
+        const list = await r.json() || [];
+
+        $('tx-count').textContent = `${list.length} transmisión(es)`;
+        const container = $('tx');
+
+        if (!container.querySelector('.tx-item')) {
+          container.innerHTML = '';
+          for (const t of list){
+            const node = makeTxItem(t);
+            container.appendChild(node);
+            renderedTxIds.add(String(t.id));
+          }
+          container.scrollTop = container.scrollHeight;
+          return;
+        }
+
+        let added = 0;
+        for (const t of list){
+          const idStr = String(t.id);
+          if (!renderedTxIds.has(idStr)){
+            const node = makeTxItem(t);
+            container.appendChild(node);
+            renderedTxIds.add(idStr);
+            added++;
+          }
+        }
+
+        const anyOpen = container.querySelector('details.tx-details[open]');
+        if (!anyOpen && renderedTxIds.size > 1000) {
+          const items = Array.from(container.querySelectorAll('.tx-item'));
+          const excess = renderedTxIds.size - 1000;
+          let removed = 0;
+          for (const el of items){
+            if (removed >= excess) break;
+            const det = el.querySelector('details.tx-details');
+            if (det && det.open) continue;
+            const id = el.dataset.id;
+            el.remove();
+            renderedTxIds.delete(id);
+            removed++;
+          }
+        }
+
+        const atBottom = Math.abs(container.scrollHeight - container.scrollTop - container.clientHeight) < 4;
+        if (added > 0 && !txUserScroll && atBottom){
+          container.scrollTop = container.scrollHeight;
+        }
+
+      }catch(e){
+        $('tx').innerHTML = `<div class="muted">(no disponible)</div>`;
+      }
+    }
+
+    // ======= Refresh maestro =======
+    async function refreshAll(){
+      await Promise.all([
+        refreshEstado(),
+        refreshLogs(),
+        refreshFiles(),
+        refreshTransmisiones()
+      ]);
+    }
+  </script>
+</body>
+</html>
